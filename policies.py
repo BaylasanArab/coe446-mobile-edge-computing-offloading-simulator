@@ -37,3 +37,19 @@ def policy_adaptive(options: list[dict], battery_ratio: float, max_deadline: flo
 # ---------------------------------------------------------
 # 2. Baseline Offloading Policies
 # ---------------------------------------------------------
+# Always select local execution regardless of task or network conditions
+def policy_always_local(options: list[dict]) -> dict:
+
+    for opt in options:
+        if opt["target"] == "Local":
+            return opt
+
+
+# Always offload the task to the fastest remote execution target
+def policy_always_offload(options: list[dict]) -> dict:
+
+    # Exclude local execution
+    remote_options = [opt for opt in options if opt["target"] != "Local"]
+
+    # Select the remote option with the lowest latency
+    return min(remote_options, key=lambda opt: opt["latency"])
