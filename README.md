@@ -19,15 +19,16 @@ For every arriving task, the simulator evaluates three execution targets—**Loc
 ---
 
 ## 2. System Models (`config.py`, `models.py`)
-Each task is characterized by input size $D$ (bits), computational intensity $C$ (CPU cycles/bit), wireless Signal-to-Noise Ratio $\text{SNR}$ (dB), remaining battery level $B \in [0, 1]$, and maximum deadline $\tau_{\max}$ (s).
+Each task is characterized by input size $D$ (bits), computational intensity $C$ (CPU cycles/bit), wireless Signal-to-Noise Ratio $\text{SNR}$ (dB), remaining battery level $B \in [5\%, 100\%]$, and maximum deadline $\tau_{\max}$ (s).
 
-* **Wireless Uplink (`models.py`):** Achievable data rate follows Shannon–Hartley capacity over a 5G NR channel ($B_w = 20\text{ MHz}$) with protocol efficiency $\eta$:
-  $$R = \eta \cdot B_w \log_2(1 + \text{SNR})$$
-  Transmission time is $T_{\text{tx}} = D / R$, and uplink energy is $E_{\text{tx}} = P_{\text{tx}}(\text{SNR}) \cdot T_{\text{tx}}$, including transmit power adaptation and tail-energy overhead.
+* **Wireless Uplink & Downlink (`models.py`):** Achievable uplink data rate follows capped Shannon–Hartley capacity over a 5G NR allocation ($5\text{ RBs} \times 12\text{ subcarriers} \times 30\text{ kHz} \Rightarrow B_w = 1.8\text{ MHz}$) with maximum spectral efficiency $\eta_{\max} = 6.0\text{ bits/s/Hz}$ and implementation efficiency $\eta = 0.75$:
+  $$R = \eta \cdot B_w \min\!\left(\log_2(1 + \text{SNR}),\, \eta_{\max}\right)$$
+  Uplink transmission time is $T_{\text{tx}} = D / R$, downlink reception time is $T_{\text{rx}} = (0.05 D) / (2 R)$, and mobile offloading energy accounts for active transmission ($P_{\text{tx}} = 1.0\text{ W}$), server-wait idle power ($P_{\text{idle}} = 0.05\text{ W}$), reception ($P_{\text{rx}} = 0.3\text{ W}$), and radio tail energy ($E_{\text{tail}} = 0.15\text{ J}$):
+  $$E_{\text{offload}} = P_{\text{tx}} T_{\text{tx}} + P_{\text{idle}}(T_{\text{prop}} + T_{\text{proc}}) + P_{\text{rx}} T_{\text{rx}} + E_{\text{tail}}$$
 * **Execution Targets (`config.py`, `models.py`):**
-  * **Local CPU ($f_{\text{local}}$):** Zero network latency; dynamic energy $E_{\text{local}} = \kappa f_{\text{local}}^2 (D \cdot C)$.
-  * **Edge Server ($f_{\text{edge}}$):** 5G radio access with low backhaul RTT ($T_{\text{prop, edge}}$) and stochastic load slowdown.
-  * **Cloud Server ($f_{\text{cloud}} \gg f_{\text{edge}}$):** High compute speed with larger WAN propagation RTT ($T_{\text{prop, cloud}}$) and queuing jitter.
+  * **Local CPU ($f_{\text{local}} = 1.0\text{ GHz}$):** Zero network delay; dynamic CMOS energy $E_{\text{local}} = \kappa f_{\text{local}}^2 (D \cdot C)$ with $\kappa = 10^{-27}$.
+  * **Edge Server ($f_{\text{edge}} = 10\text{ GHz}$):** 5G radio access with low backhaul RTT ($T_{\text{prop, edge}} = 5\text{ ms}$) and stochastic server load slowdown.
+  * **Cloud Server ($f_{\text{cloud}} = 50\text{ GHz}$):** High compute capacity with larger WAN RTT ($T_{\text{prop, cloud}} = 40\text{ ms}$) and stochastic server load slowdown.
 
 ---
 
@@ -35,8 +36,10 @@ Each task is characterized by input size $D$ (bits), computational intensity $C$
 1. **Always Local:** Executes 100% of tasks on the mobile CPU.
 2. **Always Edge:** Offloads 100% of tasks to the MEC edge server.
 3. **Always Cloud:** Offloads 100% of tasks to the centralized cloud server.
-4. **Adaptive (Context-Aware):** Selects $\{\text{Local}, \text{Edge}, \text{Cloud}\}$ per task using noisy SNR estimates, remaining battery $B$, and deadline urgency $\tau_{\max}$. Under low battery, it penalizes energy-heavy wireless transmissions at poor SNR; under tight deadlines, it prioritizes deadline-feasible targets while minimizing a weighted latency–energy cost.
-
+4. **Adaptive (Context-Aware):** Evaluates $\{\text{Local}, \text{Edge}, \text{Cloud}\}$ per task using noisy SNR estimates ($\sigma = 3.0\text{ dB}$), filters for deadline-feasible targets ($T \le \tau_{\max}$, falling back to the minimum-latency option if none qualify), and minimizes a battery-adaptive normalized cost function:
+   $$J = w_{\text{latency}}(B)\frac{T}{T_{\max}} + w_{\text{energy}}(B)\frac{E}{E_{\max}}$$
+   where $w_{\text{energy}}(B)$ scales linearly from $0.50$ at $100\%$ battery up to $0.80$ as battery approaches critical levels ($< 20\%$).
+   
 ---
 
 ## 4. Repository Structure
