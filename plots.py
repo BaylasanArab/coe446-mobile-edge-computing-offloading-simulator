@@ -15,7 +15,7 @@ from policies import policy_always_local, policy_always_edge, policy_always_clou
 # ---------------------------------------------------------
 
 # Generate and save a comparison plot of average latency across varying task sizes
-def plot_latency_vs_task_size(task_sizes_bits: list, latency_results: dict, output_dir: str = ".") -> str:
+def plot_latency_vs_task_size(task_sizes_bits: list, latency_results: dict, output_dir: str = "results") -> str:
 
     # Ensure the output folder exists before saving the image
     os.makedirs(output_dir, exist_ok=True)
@@ -51,7 +51,7 @@ def plot_latency_vs_task_size(task_sizes_bits: list, latency_results: dict, outp
 # ---------------------------------------------------------
 
 # Generate and save a comparison plot of average mobile energy across SNR levels
-def plot_energy_vs_snr(snr_values_db: list, energy_results: dict, output_dir: str = ".") -> str:
+def plot_energy_vs_snr(snr_values_db: list, energy_results: dict, output_dir: str = "results") -> str:
 
     # Ensure the output folder exists before saving the image
     os.makedirs(output_dir, exist_ok=True)
@@ -80,7 +80,7 @@ def plot_energy_vs_snr(snr_values_db: list, energy_results: dict, output_dir: st
 
 
 # Run parameter sweeps to generate both latency and energy curves
-def generate_parameter_sweep_plots(policy_names: list, output_dir: str = ".") -> list[str]:
+def generate_parameter_sweep_plots(policy_names: list, output_dir: str = "results") -> list[str]:
 
     # Sweep task sizes from 10 KB to 1000 KB
     task_sizes_bits = [kb * 8e3 for kb in [10, 50, 100, 200, 400, 600, 800, 1000]]
