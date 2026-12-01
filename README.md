@@ -50,3 +50,63 @@ coe446-mobile-edge-computing-offloading-simulator/
 ├── interactive_heatmap.py   # Interactive decision boundary visualizer across SNR and task sizes
 ├── results/                 # High-resolution (300 DPI) output plots
 └── README.md                # Project documentation and experimental summary
+```
+
+---
+
+## 5. How to Run
+
+1. **Install dependencies:**
+   ```bash
+   pip install matplotlib numpy
+   ```
+
+2. **Run the Monte Carlo simulation and generate all figures:**
+   ```bash
+   python main.py
+   ```
+
+3. *(Optional)* **Launch the interactive decision boundary heatmap:**
+   ```bash
+   python interactive_heatmap.py
+   ```
+
+---
+
+## 6. Experimental Results Summary (10 Seeds × 10,000 Tasks)
+
+| Scenario | Policy | Avg. Latency (ms) | Avg. Energy (J) | Deadline Violations (%) | Target Split (L / E / C) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Normal** | Always Local | 645.8 ± 9.1 | 0.6458 ± 0.0091 | 12.3 ± 0.3% | 100 / 0 / 0% |
+| **Normal** | Always Edge | 383.5 ± 4.7 | 0.4438 ± 0.0036 | 4.3 ± 0.1% | 0 / 100 / 0% |
+| **Normal** | Always Cloud | 351.2 ± 3.8 | 0.4422 ± 0.0036 | 3.4 ± 0.1% | 0 / 0 / 100% |
+| **Normal** | **Adaptive** | **299.6 ± 3.5** | **0.3500 ± 0.0033** | **2.1 ± 0.1%** | **41 / 22 / 37%** |
+| **Battery Critical** | Always Local | 645.8 ± 9.1 | 0.6458 ± 0.0091 | 12.3 ± 0.3% | 100 / 0 / 0% |
+| **Battery Critical** | Always Edge | 383.5 ± 4.7 | 0.4438 ± 0.0036 | 4.3 ± 0.1% | 0 / 100 / 0% |
+| **Battery Critical** | Always Cloud | 351.2 ± 3.8 | 0.4422 ± 0.0036 | 3.4 ± 0.1% | 0 / 0 / 100% |
+| **Battery Critical** | **Adaptive** | **301.8 ± 3.5** | **0.3483 ± 0.0033** | **2.1 ± 0.1%** | **45 / 18 / 37%** |
+| **Latency Critical** | Always Local | 645.8 ± 9.1 | 0.6458 ± 0.0091 | 60.3 ± 0.4% | 100 / 0 / 0% |
+| **Latency Critical** | Always Edge | 383.5 ± 4.7 | 0.4438 ± 0.0036 | 44.8 ± 0.6% | 0 / 100 / 0% |
+| **Latency Critical** | Always Cloud | 351.2 ± 3.8 | 0.4422 ± 0.0036 | 42.6 ± 0.4% | 0 / 0 / 100% |
+| **Latency Critical** | **Adaptive** | **298.7 ± 3.5** | **0.3519 ± 0.0033** | **35.4 ± 0.4%** | **39 / 24 / 38%** |
+
+* **Battery-Critical Recommendation:** **Adaptive** achieves the lowest energy consumption (**0.3483 J**, ~46% lower than Always Local) by shifting poor-SNR tasks locally (**45%** Local split) to avoid high uplink transmission power penalties.
+* **Latency-Critical Recommendation:** **Adaptive** achieves the lowest average latency (**298.7 ms**) and reduces deadline violations from **60.3%** (Always Local) down to **35.4%** (approaching the **34.98%** unavoidable violation floor).
+
+---
+
+## 7. Visualization Results
+
+### Multi-Scenario Performance & Adaptive Destination Split
+| Average Latency Comparison | Average Energy Comparison |
+| :---: | :---: |
+| ![Average Latency](results/average_latency.png) | ![Average Energy](results/average_energy.png) |
+
+| Deadline Violation Rate | Adaptive Target Distribution |
+| :---: | :---: |
+| ![Deadline Violations](results/deadline_violations.png) | ![Target Distribution](results/target_distribution.png) |
+
+### Parameter Sweep Sensitivity Analysis
+| Average Latency vs. Task Size | Mobile Energy vs. Channel SNR |
+| :---: | :---: |
+| ![Latency vs Task Size](results/latency_vs_task_size.png) | ![Energy vs SNR](results/energy_vs_snr.png) |
