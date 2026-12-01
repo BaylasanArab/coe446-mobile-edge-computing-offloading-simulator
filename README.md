@@ -14,7 +14,7 @@ A Monte Carlo simulation framework in Python evaluating latency, energy consumpt
 ## 1. Overview & Problem Statement
 Mobile devices running compute-intensive, delay-sensitive applications (e.g., AR/VR, real-time analytics, and sensor fusion) face a trade-off between **battery longevity** and **task completion latency**. Executing tasks locally avoids wireless transmission overhead but drains device energy and risks missing strict deadlines on constrained mobile CPUs. Offloading accelerates computation on remote servers at the cost of wireless uplink energy and network propagation delays.
 
-For every arriving task, the simulator evaluates three execution targets—**Local CPU**, **Edge Server**, and **Cloud Server**—and compares four offloading policies across varying channel conditions, battery levels, and latency constraints.
+For every arriving task, the simulator evaluates three execution targets (Local CPU, Edge Server, and Cloud Server) and compares four offloading policies across varying channel conditions, battery levels, and latency constraints.
 
 ---
 
