@@ -2,13 +2,13 @@ import random
 import math
 import statistics
 import matplotlib
-matplotlib.use("Agg")               # Save plots without displaying them
+matplotlib.use("Agg") # In order to save the plots without displaying them              
 import matplotlib.pyplot as plt
 import config as cfg
 
 from models import evaluate_all_options
-from policies import (policy_always_local, policy_always_edge,
-                      policy_always_cloud, policy_adaptive)
+from policies import policy_always_local, policy_always_edge, policy_always_cloud, policy_adaptive
+from plots import generate_parameter_sweep_plots
 
 
 SCENARIOS = ["normal", "battery_critical", "latency_critical"]
@@ -344,3 +344,7 @@ if __name__ == "__main__":
 
     # Generate execution destination distribution plot
     print("saved", plot_target_distribution(all_results))
+
+    # Generate parameter sweep curves
+    for path in generate_parameter_sweep_plots(POLICY_NAMES):
+        print("saved", path)
