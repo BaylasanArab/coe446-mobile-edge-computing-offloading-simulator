@@ -1,4 +1,4 @@
-# Mobile Edge Computing (MEC): Task-Offloading Latency–Energy Trade-off Simulator
+# Mobile Edge Computing: Task-Offloading Latency-Energy Trade-off Simulator
 
 A Monte Carlo simulation framework in Python evaluating latency, energy consumption, and deadline-violation trade-offs across Local, Edge, and Cloud task-offloading policies in a 5G New Radio (5G NR) environment.
 
