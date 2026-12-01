@@ -86,7 +86,7 @@ BASE_SEED = 42                      # Initial random seed
 # ---------------------------------------------------------
 BATTERY_CRITICAL_THRESHOLD = 20.0   # Battery-critical threshold (20%)
 
-# Normal mode weights
+# Weights at full battery
 WEIGHT_LATENCY = 0.5
 WEIGHT_ENERGY = 0.5
 

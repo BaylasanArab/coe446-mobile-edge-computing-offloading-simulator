@@ -9,13 +9,12 @@ import config as cfg
 # Select the best execution target based on battery level, task deadline, and weighted cost
 def policy_adaptive(options: list[dict], battery_ratio: float, max_deadline: float) -> dict:
 
-    # Adjust latency and energy weights based on battery level
-    if battery_ratio < cfg.BATTERY_CRITICAL_THRESHOLD:
-        w_latency = cfg.WEIGHT_LATENCY_CRITICAL
-        w_energy = cfg.WEIGHT_ENERGY_CRITICAL
-    else:
-        w_latency = cfg.WEIGHT_LATENCY
-        w_energy = cfg.WEIGHT_ENERGY
+    # Gradually prioritize energy as the battery level decreases
+    w_energy = cfg.WEIGHT_ENERGY_CRITICAL - (
+        cfg.WEIGHT_ENERGY_CRITICAL - cfg.WEIGHT_ENERGY
+    ) * (battery_ratio / 100)
+
+    w_latency = 1.0 - w_energy
 
     # Filter options that meet the task deadline
     valid_options = [opt for opt in options if opt["latency"] <= max_deadline]
@@ -44,16 +43,6 @@ def policy_always_local(options: list[dict]) -> dict:
     for opt in options:
         if opt["target"] == "Local":
             return opt
-
-
-# Always offload to the fastest remote execution target
-def policy_always_offload(options: list[dict]) -> dict:
-
-    # Exclude local execution
-    remote_options = [opt for opt in options if opt["target"] != "Local"]
-
-    # Select the remote option with the lowest latency
-    return min(remote_options, key=lambda opt: opt["latency"])
 
 
 # Always select Edge execution

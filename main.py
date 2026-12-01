@@ -1,4 +1,5 @@
 import random
+import math
 import statistics
 import matplotlib
 matplotlib.use("Agg")               # Save plots without displaying them
@@ -6,14 +7,38 @@ import matplotlib.pyplot as plt
 import config as cfg
 
 from models import evaluate_all_options
-from policies import (policy_always_local, policy_always_offload, policy_always_edge,
+from policies import (policy_always_local, policy_always_edge,
                       policy_always_cloud, policy_adaptive)
+
 
 SCENARIOS = ["normal", "battery_critical", "latency_critical"]
 
 # ---------------------------------------------------------
 # 1. Random Task Generation
 # ---------------------------------------------------------
+
+# Generate a deadline based on the computational workload
+def generate_deadline(task_size_bits: float, cycles_per_bit: float,
+                      scenario: str) -> float:
+
+    # Calculate normalized workload
+    workload = task_size_bits * cycles_per_bit
+    max_workload = cfg.TASK_SIZE_MAX_BITS * cfg.CYCLES_PER_BIT_MAX
+    workload_factor = math.sqrt(workload / max_workload)
+
+    # Select deadline range based on the scenario
+    if scenario == "latency_critical":
+        min_deadline = cfg.DEADLINE_CRITICAL_MIN
+        max_deadline = cfg.DEADLINE_CRITICAL_MAX
+    else:
+        min_deadline = cfg.DEADLINE_MIN
+        max_deadline = cfg.DEADLINE_MAX
+
+    # Increase the minimum deadline for demanding tasks
+    adjusted_min = min_deadline + (max_deadline - min_deadline) * workload_factor
+
+    return random.uniform(adjusted_min, max_deadline)
+
 
 def generate_task(scenario: str = "normal") -> dict:
 
@@ -40,11 +65,8 @@ def generate_task(scenario: str = "normal") -> dict:
     else:
         battery = random.uniform(cfg.BATTERY_MIN, cfg.BATTERY_MAX)
 
-    # Generate task deadline based on the scenario
-    if scenario == "latency_critical":
-        deadline = random.uniform(cfg.DEADLINE_CRITICAL_MIN, cfg.DEADLINE_CRITICAL_MAX)
-    else:
-        deadline = random.uniform(cfg.DEADLINE_MIN, cfg.DEADLINE_MAX)
+    # Generate a workload-aware task deadline
+    deadline = generate_deadline(task_size, cycles_per_bit, scenario)
 
     return {
         "task_size_bits": task_size,
@@ -62,14 +84,16 @@ def generate_task(scenario: str = "normal") -> dict:
 # 2. Monte Carlo Simulation
 # ---------------------------------------------------------
 
-POLICY_NAMES = ["Always Local", "Always Edge", "Always Cloud", "Always Offload", "Adaptive"]
+POLICY_NAMES = ["Always Local", "Always Edge", "Always Cloud", "Adaptive"]
 
-def run_simulation(scenario: str, num_tasks: int = cfg.NUM_TASKS, keep_latencies: bool = False) -> dict:
+def run_simulation(scenario: str, num_tasks: int = cfg.NUM_TASKS) -> dict:
 
     # Initialize performance metrics for each policy
     results = {name: {"total_latency": 0.0, "total_energy": 0.0, "violations": 0,
-                      "latencies": [], "targets": {"Local": 0, "Edge": 0, "Cloud": 0}}
+                      "targets": {"Local": 0, "Edge": 0, "Cloud": 0}}
                for name in POLICY_NAMES}
+
+    unavoidable_violations = 0
 
     # Perform Monte Carlo trials
     for _ in range(num_tasks):
@@ -90,13 +114,18 @@ def run_simulation(scenario: str, num_tasks: int = cfg.NUM_TASKS, keep_latencies
 
         real_by_target = {opt["target"]: opt for opt in real}
 
+        # Check if all execution targets violate the deadline
+        if min(opt["latency"] for opt in real) > task["deadline"]:
+            unavoidable_violations += 1
+
         # Apply offloading policies using the estimated metrics
         decisions = {
             "Always Local": policy_always_local(estimated),
             "Always Edge": policy_always_edge(estimated),
             "Always Cloud": policy_always_cloud(estimated),
-            "Always Offload": policy_always_offload(estimated),
-            "Adaptive": policy_adaptive(estimated, task["battery_ratio"], task["deadline"]),
+            "Adaptive": policy_adaptive(
+                estimated, task["battery_ratio"], task["deadline"]
+            ),
         }
 
         # Record actual performance metrics for each policy
@@ -109,10 +138,6 @@ def run_simulation(scenario: str, num_tasks: int = cfg.NUM_TASKS, keep_latencies
             results[policy]["total_energy"] += outcome["energy"]
             results[policy]["targets"][decision["target"]] += 1
 
-            # Store individual latencies for CDF plotting
-            if keep_latencies:
-                results[policy]["latencies"].append(outcome["latency"])
-
             # Check whether the task exceeded its deadline
             if outcome["latency"] > task["deadline"]:
                 results[policy]["violations"] += 1
@@ -123,8 +148,10 @@ def run_simulation(scenario: str, num_tasks: int = cfg.NUM_TASKS, keep_latencies
         results[policy]["avg_energy"] = results[policy]["total_energy"] / num_tasks
         results[policy]["violation_probability"] = results[policy]["violations"] / num_tasks
 
-    return results
+    # Store the unavoidable violation rate
+    results["unavoidable_rate"] = unavoidable_violations / num_tasks
 
+    return results
 
 # ---------------------------------------------------------
 # 3. Multiple-Seed Simulation
@@ -139,6 +166,13 @@ def run_multi_seed(scenario: str) -> dict:
         random.seed(cfg.BASE_SEED + k)
         per_seed.append(run_simulation(scenario))
 
+    # Calculate average unavoidable violation rate
+    avg_unavoidable = statistics.mean(
+        r["unavoidable_rate"] for r in per_seed
+    )
+
+    print(f"Average unavoidable violations: {avg_unavoidable * 100:.2f}%")
+
     # Calculate performance statistics across all runs
     summary = {}
 
@@ -148,7 +182,9 @@ def run_multi_seed(scenario: str) -> dict:
         # Calculate mean and standard deviation for each metric
         for metric in ["avg_latency", "avg_energy", "violation_probability"]:
             values = [r[policy][metric] for r in per_seed]
-            summary[policy][metric] = (statistics.mean(values), statistics.stdev(values))
+            summary[policy][metric] = (
+                statistics.mean(values), statistics.stdev(values)
+            )
 
         # Calculate the average proportion of tasks assigned to each target
         summary[policy]["targets"] = {
@@ -160,51 +196,110 @@ def run_multi_seed(scenario: str) -> dict:
 
 
 # ---------------------------------------------------------
-# 4. Latency CDF Plot
+# 4. Performance Comparison Plots
 # ---------------------------------------------------------
 
-def plot_latency_cdf(scenario: str) -> str:
+def plot_comparison(all_results: dict, metric: str,
+                    ylabel: str, title: str,
+                    filename: str, scale: float = 1.0):
 
-    # Run the simulation and store individual task latencies
-    random.seed(cfg.BASE_SEED)
-    res = run_simulation(scenario, keep_latencies=True)
+    # Initialize plot
+    plt.figure(figsize=(10, 5))
 
-    plt.figure(figsize=(7, 4.5))
+    bar_width = 0.25
+    x = range(len(POLICY_NAMES))
 
-    # Calculate and plot the CDF for each policy
-    for policy in POLICY_NAMES:
-        lats = sorted(x * 1000 for x in res[policy]["latencies"])
-        cdf = [(i + 1) / len(lats) for i in range(len(lats))]
-        plt.plot(lats, cdf, label=policy)
+    # Plot each scenario
+    for i, scenario in enumerate(SCENARIOS):
+
+        # Retrieve mean and standard deviation for each policy
+        means = [
+            all_results[scenario][policy][metric][0] * scale
+            for policy in POLICY_NAMES
+        ]
+
+        stds = [
+            all_results[scenario][policy][metric][1] * scale
+            for policy in POLICY_NAMES
+        ]
+
+        # Calculate bar positions
+        positions = [
+            p + (i - 1) * bar_width for p in x
+        ]
+
+        # Plot mean values with standard deviation error bars
+        plt.bar(
+            positions,
+            means,
+            width=bar_width,
+            yerr=stds,
+            capsize=3,
+            label=scenario.replace("_", " ").title()
+        )
 
     # Configure plot appearance
-    plt.xscale("log")
-    plt.xlabel("Latency (ms, log scale)")
-    plt.ylabel("CDF")
-    plt.title(f"Latency CDF - {scenario}")
-    plt.grid(alpha=0.3)
+    plt.xticks(x, POLICY_NAMES)
+    plt.ylabel(ylabel)
+    plt.title(title)
     plt.legend()
+    plt.grid(axis="y", alpha=0.3)
     plt.tight_layout()
 
     # Save the plot
-    filename = f"latency_cdf_{scenario}.png"
-    plt.savefig(filename, dpi=150)
+    plt.savefig(filename, dpi=300)
+    plt.close()
+
+    return filename
+
+# ---------------------------------------------------------
+# 5. Execution Destination Distribution Plot
+# ---------------------------------------------------------
+
+def plot_target_distribution(all_results: dict):
+
+    plt.figure(figsize=(7, 5))
+    x = range(len(SCENARIOS))
+    bottom = [0.0] * len(SCENARIOS)
+
+    # Plot the percentage of tasks assigned to each target
+    for target in ["Local", "Edge", "Cloud"]:
+        values = [all_results[s]["Adaptive"]["targets"][target] * 100
+                  for s in SCENARIOS]
+        bars = plt.bar(x, values, bottom=bottom, width=0.5, label=target)
+        plt.bar_label(bars, labels=[f"{v:.1f}%" for v in values], label_type="center")
+        bottom = [b + v for b, v in zip(bottom, values)]
+
+    plt.xticks(x, [s.replace("_", " ").title() for s in SCENARIOS])
+    plt.ylabel("Task Distribution (%)")
+    plt.title("Adaptive Execution Destination Distribution")
+    plt.ylim(0, 100)
+    plt.legend(loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=3)
+    plt.tight_layout()
+
+    filename = "target_distribution.png"
+    plt.savefig(filename, dpi=300)
     plt.close()
 
     return filename
 
 
 # ---------------------------------------------------------
-# 5. Simulation Execution and Results
+# 6. Simulation Execution and Results
 # ---------------------------------------------------------
 
 if __name__ == "__main__":
+
+    all_results = {}
 
     # Run the simulation for each scenario
     for scenario in SCENARIOS:
         print(f"\n===== Scenario: {scenario} ({cfg.NUM_SEEDS} seeds x {cfg.NUM_TASKS} tasks) =====")
 
         summary = run_multi_seed(scenario)
+
+        # Store scenario results
+        all_results[scenario] = summary
 
         # Display performance statistics for each policy
         for policy, m in summary.items():
@@ -218,6 +313,34 @@ if __name__ == "__main__":
                   f"violations {vio_m*100:5.1f} +/- {vio_s*100:3.1f}% | "
                   f"L/E/C {t['Local']*100:3.0f}/{t['Edge']*100:3.0f}/{t['Cloud']*100:3.0f}%")
 
-        # Generate and save the latency CDF plot
-        print("saved", plot_latency_cdf(scenario))
-        
+    # Generate average latency comparison
+    plot_comparison(
+        all_results,
+        "avg_latency",
+        "Average Latency (ms)",
+        "Average Latency Comparison",
+        "average_latency.png",
+        scale=1000
+    )
+
+    # Generate average energy comparison
+    plot_comparison(
+        all_results,
+        "avg_energy",
+        "Average Energy (J)",
+        "Average Energy Consumption Comparison",
+        "average_energy.png"
+    )
+
+    # Generate deadline violation comparison
+    plot_comparison(
+        all_results,
+        "violation_probability",
+        "Deadline Violation Rate (%)",
+        "Deadline Violation Rate Comparison",
+        "deadline_violations.png",
+        scale=100
+    )
+
+    # Generate execution destination distribution plot
+    print("saved", plot_target_distribution(all_results))
